@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CivicPulse — Live Incident &amp; Issue Reporter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">CP</div>
+      <div>
+        <h1>CivicPulse</h1>
+        <p class="brand-subtitle">Live Campus &amp; City Incident Reporter</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div class="role-switch" role="group" aria-label="View mode">
+        <button id="citizenModeBtn" class="role-btn active" type="button">
+          Citizen View
+        </button>
+        <button id="adminModeBtn" class="role-btn" type="button">
+          Responder / Admin
+        </button>
+      </div>
+
+      <button id="openReportModalBtn" class="btn btn-primary" type="button">
+        + Report Issue
+      </button>
+    </div>
+  </header>
+
+  <!-- Live KPI Summary Bar -->
+  <section class="kpi-grid" aria-label="Incident statistics">
+    <article class="kpi-card">
+      <span class="kpi-label">Total Incidents</span>
+      <strong id="kpiTotal" class="kpi-value">0</strong>
+      <span class="kpi-meta">Active &amp; archived reports</span>
+    </article>
+    <article class="kpi-card kpi-reported">
+      <span class="kpi-label">Reported</span>
+      <strong id="kpiReported" class="kpi-value">0</strong>
+      <span class="kpi-meta">Awaiting triage</span>
+    </article>
+    <article class="kpi-card kpi-progress">
+      <span class="kpi-label">In Progress</span>
+      <strong id="kpiProgress" class="kpi-value">0</strong>
+      <span class="kpi-meta">Assigned to field crew</span>
+    </article>
+    <article class="kpi-card kpi-resolved">
+      <span class="kpi-label">Resolved</span>
+      <strong id="kpiResolved" class="kpi-value">0</strong>
+      <span class="kpi-meta">Verified fixed</span>
+    </article>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Filters + Incident Feed -->
+    <section class="feed-panel" aria-label="Incident feed">
+      <div class="panel-header">
+        <div>
+          <h2>Live Incident Feed</h2>
+          <p id="feedCountText" class="muted">Showing 0 incidents</p>
+        </div>
+        <div class="panel-tools">
+          <button id="exportCsvBtn" class="btn btn-ghost btn-sm" type="button" title="Export filtered incidents to CSV">
+            Export CSV
+          </button>
+          <button id="resetDemoBtn" class="btn btn-ghost btn-sm" type="button" title="Restore initial sample incidents">
+            Reset Demo
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="filters">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Search title, location, or description..."
+          aria-label="Search incidents"
+        />
+        <div class="filter-row">
+          <select id="categoryFilter" aria-label="Filter by category">
+            <option value="All">All Categories</option>
+            <option value="Infrastructure">Infrastructure</option>
+            <option value="Utilities">Utilities &amp; Water</option>
+            <option value="Safety">Safety &amp; Lighting</option>
+            <option value="IT & Network">IT &amp; Network</option>
+            <option value="Sanitation">Sanitation</option>
+          </select>
+
+          <select id="severityFilter" aria-label="Filter by severity">
+            <option value="All">All Severities</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+
+          <select id="statusFilter" aria-label="Filter by status">
+            <option value="All">All Statuses</option>
+            <option value="Reported">Reported</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+
+          <select id="sortFilter" aria-label="Sort incidents">
+            <option value="priority">Sort: Priority &amp; Votes</option>
+            <option value="newest">Sort: Newest First</option>
+            <option value="oldest">Sort: Oldest First</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Incident List -->
+      <div id="incidentList" class="incident-list" role="list"></div>
+    </section>
+
+    <!-- Right Column: Live Interactive Map -->
+    <section class="map-panel" aria-label="Interactive incident map">
+      <div class="map-toolbar">
+        <div>
+          <h2>Live Incident Map</h2>
+          <p class="muted">Click any marker to inspect, or click <strong>+ Report Issue</strong> to drop a pin.</p>
+        </div>
+        <div class="map-legend">
+          <span class="legend-item"><i class="dot dot-reported"></i>Reported</span>
+          <span class="legend-item"><i class="dot dot-progress"></i>In Progress</span>
+          <span class="legend-item"><i class="dot dot-resolved"></i>Resolved</span>
+        </div>
+      </div>
+      <div id="map" class="map-canvas"></div>
+    </section>
+  </main>
+
+  <!-- Report Incident Modal -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle">Report a New Incident</h2>
+          <p class="muted">Click on the mini-map below to pin the exact location.</p>
+        </div>
+        <button id="closeModalBtn" class="icon-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form id="reportForm" class="report-form">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="issueTitle">Incident Title *</label>
+            <input
+              id="issueTitle"
+              type="text"
+              required
+              maxlength="80"
+              placeholder="e.g., Broken streetlight near Main Library"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="issueCategory">Category *</label>
+            <select id="issueCategory" required>
+              <option value="Infrastructure">Infrastructure</option>
+              <option value="Utilities">Utilities &amp; Water</option>
+              <option value="Safety">Safety &amp; Lighting</option>
+              <option value="IT & Network">IT &amp; Network</option>
+              <option value="Sanitation">Sanitation</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="issueSeverity">Severity *</label>
+            <select id="issueSeverity" required>
+              <option value="Medium">Medium</option>
+              <option value="High">High</option>
+              <option value="Critical">Critical</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label for="issueLocationName">Location / Landmark *</label>
+            <input
+              id="issueLocationName"
+              type="text"
+              required
+              maxlength="80"
+              placeholder="e.g., North Gate, Block B Courtyard"
+            />
+          </div>
+
+          <div class="form-group full">
+            <label for="issueDescription">Description *</label>
+            <textarea
+              id="issueDescription"
+              rows="3"
+              required
+              maxlength="350"
+              placeholder="Describe what happened, safety risks, or nearby landmarks..."
+            ></textarea>
+          </div>
+
+          <div class="form-group full">
+            <div class="pin-header">
+              <label>Pin Location on Map *</label>
+              <button id="useMyLocationBtn" class="btn btn-ghost btn-sm" type="button">
+                Use My GPS Location
+              </button>
+            </div>
+            <div id="pickerMap" class="picker-map"></div>
+            <p id="coordsReadout" class="coords-readout">Selected: 28.61390, 77.20900</p>
+          </div>
+
+          <div class="form-group full">
+            <label for="issuePhoto">Attach Photo (Optional)</label>
+            <input id="issuePhoto" type="file" accept="image/*" />
+            <div id="photoPreviewWrap" class="photo-preview hidden">
+              <img id="photoPreviewImg" alt="Selected incident preview" />
+              <button id="removePhotoBtn" class="btn btn-ghost btn-sm" type="button">Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelModalBtn" class="btn btn-ghost" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Submit Incident</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="app.js"></script>
+</body>
+</html>
